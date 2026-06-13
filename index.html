@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Annie — A Living Digital World</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --ivory:#FFF8F3; --blue:#4B5DFF; --coral:#FF6B57; --lavender:#C8C4FF; --butter:#FFE28A;
+    --ink:#14102a;
+    --serif:'Instrument Serif', Georgia, serif;
+    --mono:'JetBrains Mono', ui-monospace, monospace;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html{ scroll-behavior:auto; }
+  body{
+    background:#14102a; color:var(--ivory);
+    font-family:var(--serif); overflow-x:hidden;
+    -webkit-font-smoothing:antialiased; cursor:default;
+  }
+  #spacer{ height:640vh; pointer-events:none; }
+
+  canvas#world{ position:fixed; inset:0; width:100vw; height:100vh; display:block; z-index:1; }
+
+  .layer{ position:fixed; inset:0; z-index:3; pointer-events:none; }
+
+  /* ---------- film grain + vignette ---------- */
+  #grain{
+    position:fixed; inset:-50%; z-index:5; pointer-events:none;
+    width:200%; height:200%; opacity:.06; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:grain 1.2s steps(3) infinite;
+  }
+  @keyframes grain{ 0%{transform:translate(0,0)} 33%{transform:translate(-4%,3%)} 66%{transform:translate(3%,-2%)} 100%{transform:translate(0,0)} }
+  body::after{
+    content:''; position:fixed; inset:0; z-index:4; pointer-events:none;
+    background:radial-gradient(120% 120% at 50% 42%, transparent 52%, rgba(8,5,20,.5) 100%);
+  }
+
+  /* ---------- loader ---------- */
+  #loader{
+    position:fixed; inset:0; z-index:20; display:grid; place-items:center;
+    background:#14102a; transition:opacity 1s ease; gap:0;
+  }
+  #loader.gone{ opacity:0; pointer-events:none; }
+  .load-orb{ width:14px; height:14px; border-radius:50%; background:var(--coral);
+    box-shadow:0 0 30px 6px rgba(255,107,87,.7); animation:pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{transform:scale(.7);opacity:.6} 50%{transform:scale(1.25);opacity:1} }
+  .load-text{ position:absolute; bottom:46px; left:50%; transform:translateX(-50%);
+    font-family:var(--mono); font-size:11px; letter-spacing:.42em; text-transform:uppercase;
+    color:rgba(255,248,243,.42); }
+
+  /* ---------- chrome ---------- */
+  .wordmark{
+    position:fixed; top:34px; left:38px; z-index:6; pointer-events:auto;
+    opacity:0; transform:translateY(-8px); transition:opacity 1.1s ease, transform 1.1s ease;
+  }
+  .intro-1 .wordmark{ opacity:1; transform:none; }
+  .wordmark .name{ font-family:var(--serif); font-size:30px; line-height:.9; letter-spacing:.01em; }
+  .wordmark .role{ font-family:var(--mono); font-size:10px; letter-spacing:.34em; text-transform:uppercase;
+    color:var(--lavender); margin-top:7px; opacity:.85; }
+
+  nav.scenes{
+    position:fixed; right:34px; top:50%; transform:translateY(-50%); z-index:6;
+    display:flex; flex-direction:column; gap:18px; align-items:flex-end;
+    opacity:0; transition:opacity 1.1s ease .1s;
+  }
+  .intro-2 nav.scenes{ opacity:1; }
+  .nav-dot{
+    pointer-events:auto; background:none; border:none; cursor:pointer;
+    display:flex; align-items:center; gap:11px; color:var(--ivory);
+    font-family:var(--mono); font-size:10px; letter-spacing:.28em; text-transform:uppercase;
+    opacity:.4; transition:opacity .4s ease;
+  }
+  .nav-dot .lab{ opacity:0; transform:translateX(6px); transition:.4s ease; }
+  .nav-dot .pip{ width:7px; height:7px; border-radius:50%; border:1px solid rgba(255,248,243,.6);
+    transition:.4s ease; }
+  .nav-dot:hover{ opacity:.9; }
+  .nav-dot:hover .lab{ opacity:.9; transform:none; }
+  .nav-dot.on{ opacity:1; }
+  .nav-dot.on .lab{ opacity:1; transform:none; }
+  .nav-dot.on .pip{ background:var(--coral); border-color:var(--coral); box-shadow:0 0 12px 2px rgba(255,107,87,.6); }
+
+  #scene-label{
+    position:fixed; left:38px; bottom:32px; z-index:6;
+    display:flex; align-items:baseline; gap:12px;
+    font-family:var(--mono); opacity:0; transition:opacity 1s ease;
+  }
+  .intro-2 #scene-label{ opacity:.92; }
+  .sl-num{ font-size:11px; letter-spacing:.2em; color:var(--coral); }
+  .sl-name{ font-size:11px; letter-spacing:.34em; text-transform:uppercase; color:rgba(255,248,243,.7); }
+
+  #scroll-hint{
+    position:fixed; left:50%; bottom:30px; transform:translateX(-50%); z-index:6;
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+    font-family:var(--mono); font-size:10px; letter-spacing:.34em; text-transform:uppercase;
+    color:rgba(255,248,243,.55); opacity:0; transition:opacity 1.1s ease;
+  }
+  .intro-3 #scroll-hint{ opacity:1; }
+  #scroll-hint.gone{ opacity:0 !important; }
+  .hint-line{ width:1px; height:38px; background:linear-gradient(rgba(255,248,243,0), rgba(255,248,243,.7)); position:relative; overflow:hidden; }
+  .hint-line::after{ content:''; position:absolute; inset:0; background:var(--butter);
+    animation:fall 1.9s cubic-bezier(.6,0,.4,1) infinite; }
+  @keyframes fall{ 0%{transform:translateY(-100%)} 60%,100%{transform:translateY(100%)} }
+
+  /* ---------- companion voice ---------- */
+  #guide{
+    position:fixed; top:0; left:0; z-index:6; max-width:230px; pointer-events:none;
+    opacity:0; transition:opacity .8s ease; will-change:transform;
+  }
+  #guide .g-dot{ width:6px; height:6px; border-radius:50%; background:var(--butter);
+    box-shadow:0 0 10px 2px rgba(255,226,138,.8); margin-bottom:8px; }
+  #guide-text{ font-family:var(--serif); font-style:italic; font-size:19px; line-height:1.35;
+    color:var(--ivory); text-shadow:0 2px 24px rgba(10,6,24,.7); }
+  #guide.say #guide-text{ animation:gfade .9s ease; }
+  @keyframes gfade{ from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none} }
+
+  /* ---------- scene typography ---------- */
+  .panel{ position:fixed; inset:0; z-index:3; pointer-events:none; opacity:0; will-change:opacity,transform; }
+  .center{ display:grid; place-items:center; text-align:center; }
+  .kicker{ font-family:var(--mono); font-size:12px; letter-spacing:.4em; text-transform:uppercase;
+    color:var(--lavender); opacity:0; transition:opacity 1s ease .1s; }
+  .panel.live .kicker{ opacity:.85; }
+
+  .hero{ font-family:var(--serif); font-weight:400; line-height:1.02;
+    font-size:clamp(46px, 8.5vw, 132px); letter-spacing:-.01em;
+    text-shadow:0 4px 50px rgba(8,5,20,.55); }
+  .hero .ln{ display:block; opacity:0; filter:blur(16px); transform:translateY(34px);
+    transition:opacity 1.1s ease, filter 1.1s ease, transform 1.1s cubic-bezier(.2,.7,.2,1); }
+  .panel.live .hero .ln{ opacity:1; filter:blur(0); transform:none; }
+  .panel.live .hero .ln:nth-child(2){ transition-delay:.13s; }
+  .panel.live .hero .ln:nth-child(3){ transition-delay:.26s; }
+  .em-coral{ color:var(--coral); font-style:italic; }
+  .em-butter{ color:var(--butter); font-style:italic; }
+  .em-blue{ color:#8E98FF; font-style:italic; }
+  .em-lav{ color:var(--lavender); font-style:italic; }
+
+  .arrival-wrap{ position:absolute; left:0; right:0; bottom:13vh; text-align:center; }
+  .creation-wrap{ position:absolute; left:0; right:0; bottom:14vh; text-align:center; }
+  .explore-wrap{ position:absolute; left:0; right:0; bottom:13vh; text-align:center; }
+  .invite-wrap{ position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center;
+    align-items:center; text-align:center; padding-bottom:8vh; gap:38px; }
+  .invite-wrap::before{ content:''; position:absolute; left:50%; top:46%; transform:translate(-50%,-50%);
+    width:min(1150px,94vw); height:min(680px,66vh);
+    background:radial-gradient(closest-side, rgba(12,8,26,.72), rgba(12,8,26,0) 72%); z-index:-1; }
+  .invite-wrap .hero{ font-size:clamp(38px, 6vw, 96px); max-width:20ch; line-height:1.04; }
+
+  .sub{ font-family:var(--mono); font-size:13px; letter-spacing:.18em; color:rgba(255,248,243,.66);
+    margin-top:26px; text-transform:uppercase; }
+
+  /* ---------- floating words ---------- */
+  .panel.words{ pointer-events:none; }
+  .floatword{
+    position:absolute; transform:translate(-50%,-50%); pointer-events:none;
+    background:none; border:none; cursor:pointer; color:var(--ivory);
+    font-family:var(--serif); display:flex; flex-direction:column; align-items:center;
+    text-align:center; transition:transform .5s cubic-bezier(.2,.7,.2,1);
+    animation:floaty calc(7s + var(--i)*1.1s) ease-in-out infinite;
+    text-shadow:0 2px 30px rgba(8,5,20,.55);
+  }
+  .panel.words.live .floatword{ pointer-events:auto; }
+  @keyframes floaty{ 0%,100%{margin-top:0} 50%{margin-top:-16px} }
+  .fw-label{ font-size:clamp(26px, 3.6vw, 50px); line-height:1; transition:.4s ease; letter-spacing:-.01em; }
+  .floatword.idea .fw-label{ font-style:italic; }
+  .fw-mean{ font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+    color:rgba(255,248,243,.0); margin-top:14px; max-width:18ch; transition:color .5s ease; }
+  .floatword:hover .fw-label{ transform:scale(1.08); }
+  .floatword[data-col="butter"]:hover .fw-label{ color:var(--butter); }
+  .floatword[data-col="coral"]:hover .fw-label{ color:var(--coral); }
+  .floatword[data-col="lavender"]:hover .fw-label{ color:var(--lavender); }
+  .floatword[data-col="blue"]:hover .fw-label{ color:#8E98FF; }
+  .floatword.opened .fw-mean{ color:rgba(255,248,243,.72); }
+  .floatword.opened .fw-label{ color:var(--butter); }
+  .floatword.play .fw-label{ font-size:clamp(20px,2.4vw,32px);
+    border:1px solid rgba(255,248,243,.22); border-radius:40px; padding:13px 26px;
+    backdrop-filter:blur(2px); transition:.4s ease; }
+  .floatword.play:hover .fw-label{ border-color:var(--coral); color:var(--coral); }
+  .floatword.play.opened .fw-label{ border-color:var(--butter); color:var(--butter); box-shadow:0 0 30px rgba(255,226,138,.25); }
+
+  /* ---------- CTA ---------- */
+  .cta-row{ display:flex; flex-direction:column; align-items:center; gap:28px;
+    opacity:0; transform:translateY(20px); transition:opacity 1.1s ease .5s, transform 1.1s ease .5s; }
+  .panel.live .cta-row{ opacity:1; transform:none; }
+  .cta{
+    pointer-events:auto; font-family:var(--mono); font-size:13px; letter-spacing:.28em; text-transform:uppercase;
+    color:var(--ink); background:var(--butter); border:none; cursor:pointer;
+    padding:20px 40px; border-radius:60px; text-decoration:none; display:inline-flex; align-items:center; gap:12px;
+    transition:transform .4s cubic-bezier(.2,.7,.2,1), box-shadow .4s ease, background .4s ease;
+    box-shadow:0 0 0 0 rgba(255,226,138,.5);
+  }
+  .cta:hover{ transform:translateY(-3px) scale(1.02); background:#FFEFB8;
+    box-shadow:0 18px 50px -12px rgba(255,226,138,.6); }
+  .cta .arr{ transition:transform .4s ease; }
+  .cta:hover .arr{ transform:translateX(5px); }
+  .links{ display:flex; gap:26px; pointer-events:auto; flex-wrap:wrap; justify-content:center; }
+  .links a{ font-family:var(--mono); font-size:11px; letter-spacing:.22em; text-transform:uppercase;
+    color:rgba(255,248,243,.6); text-decoration:none; transition:color .3s ease; position:relative; }
+  .links a:hover{ color:var(--ivory); }
+  .links a::after{ content:''; position:absolute; left:0; right:100%; bottom:-5px; height:1px;
+    background:var(--coral); transition:right .3s ease; }
+  .links a:hover::after{ right:0; }
+
+  #burst-layer{ position:fixed; inset:0; z-index:7; pointer-events:none; }
+  .spark{ position:absolute; width:7px; height:7px; border-radius:50%; transform:translate(-50%,-50%);
+    box-shadow:0 0 10px 1px currentColor; }
+
+  @media (max-width:720px){
+    .wordmark{ top:22px; left:22px; }
+    nav.scenes{ right:18px; gap:13px; }
+    .nav-dot .lab{ display:none; }
+    #scene-label{ left:22px; bottom:22px; }
+    .floatword.idea .fw-mean{ display:none; }
+    .floatword.opened .fw-mean{ display:block; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    #grain, .hint-line::after{ animation:none; }
+    .floatword{ animation:none; }
+  }
+</style>
+</head>
+<body>
+  <canvas id="world"></canvas>
+
+  <!-- film grain + vignette -->
+  <div id="grain"></div>
+
+  <!-- companion voice -->
+  <div id="guide"><div class="g-dot"></div><div id="guide-text"></div></div>
+
+  <!-- scene typography -->
+  <section class="panel center" id="p-arrival" data-range="-0.08,0.12" data-screen-label="Scene 01 — Arrival">
+    <div class="arrival-wrap">
+      <div class="kicker">A living world by Ann Wanjiku</div>
+      <h1 class="hero" style="margin-top:18px">
+        <span class="ln">Ideas become</span>
+        <span class="ln em-coral">experiences.</span>
+      </h1>
+    </div>
+  </section>
+
+  <section class="panel words" id="ideas-words" data-range="0.15,0.37" data-screen-label="Scene 02 — Ideas">
+    <div class="kicker" style="position:absolute; left:50%; top:13vh; transform:translateX(-50%)">Scene 02 — reach out and touch one</div>
+  </section>
+
+  <section class="panel center" id="p-creation" data-range="0.40,0.58" data-screen-label="Scene 03 — Creation">
+    <div class="creation-wrap">
+      <div class="kicker">Connections form. Pathways open.</div>
+      <h1 class="hero" style="margin-top:18px">
+        <span class="ln">Brands become</span>
+        <span class="ln em-blue">worlds.</span>
+      </h1>
+    </div>
+  </section>
+
+  <section class="panel" id="play-words" data-range="0.58,0.80" data-screen-label="Scene 04 — Exploration"></section>
+
+  <section class="panel center" id="p-exploration" data-range="0.62,0.80" data-screen-label="Scene 04 — Exploration">
+    <div class="explore-wrap">
+      <div class="kicker">A playground of what she builds</div>
+      <h1 class="hero" style="margin-top:18px">
+        <span class="ln">Technology becomes</span>
+        <span class="ln em-butter">emotion.</span>
+      </h1>
+    </div>
+  </section>
+
+  <section class="panel" id="p-invitation" data-range="0.84,1.01" data-screen-label="Scene 05 — Invitation">
+    <div class="invite-wrap">
+      <div class="kicker">The world goes quiet</div>
+      <h1 class="hero">
+        <span class="ln">Let's create</span>
+        <span class="ln">something worth</span>
+        <span class="ln em-lav">remembering.</span>
+      </h1>
+      <div class="cta-row">
+        <a class="cta" href="mailto:annritawanjiku77@gmail.com">Begin a conversation <span class="arr">→</span></a>
+        <div class="links">
+          <a href="https://ann-portfolio-gamma.vercel.app" target="_blank" rel="noopener">Portfolio</a>
+          <a href="https://github.com/WanjikuKatuni" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://linkedin.com/in/ann-wanjiku-863929187" target="_blank" rel="noopener">LinkedIn</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- persistent chrome -->
+  <div class="wordmark">
+    <div class="name">Annie</div>
+    <div class="role">Creative Technologist</div>
+  </div>
+
+  <nav class="scenes">
+    <button class="nav-dot" data-to="0.02"><span class="lab">Arrival</span><span class="pip"></span></button>
+    <button class="nav-dot" data-to="0.26"><span class="lab">Ideas</span><span class="pip"></span></button>
+    <button class="nav-dot" data-to="0.50"><span class="lab">Creation</span><span class="pip"></span></button>
+    <button class="nav-dot" data-to="0.72"><span class="lab">Exploration</span><span class="pip"></span></button>
+    <button class="nav-dot" data-to="0.97"><span class="lab">Invitation</span><span class="pip"></span></button>
+  </nav>
+
+  <div id="scene-label"></div>
+
+  <div id="scroll-hint">
+    <span>scroll to wander</span>
+    <span class="hint-line"></span>
+  </div>
+
+  <div id="burst-layer"></div>
+
+  <!-- loader -->
+  <div id="loader">
+    <div class="load-orb"></div>
+    <div class="load-text">entering the world</div>
+  </div>
+
+  <div id="spacer"></div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
